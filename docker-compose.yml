@@ -1,0 +1,45 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  jwt-service:
+    build:
+      context: .
+      dockerfile: ./apps/jwt-service/Dockerfile
+    container_name: jwt-service
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      JWT_SECRET: ${JWT_SECRET:-super-secret-key-change-in-production}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web-gateway:
+    build:
+      context: .
+      dockerfile: ./apps/web-gateway/Dockerfile
+    container_name: web-gateway
+    ports:
+      - "3001:3001"
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      PORT: 3001
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      jwt-service:
+        condition: service_started
+    restart: unless-stopped
